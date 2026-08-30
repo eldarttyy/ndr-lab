@@ -63,6 +63,11 @@ af-packet:
     use-mmap: yes
     tpacket-v3: yes
 
+# Top-level stats, separate from the eve-log stats record.
+stats:
+  enabled: yes
+  interval: 30
+
 app-layer:
   protocols:
     tls: { enabled: yes }
@@ -79,7 +84,9 @@ default-rule-path: /etc/suricata/rules
 rule-files:
   - segmentation.rules      # policy-derived, local
   - exfil.rules             # volumetric/beaconing, local
-  - suricata.rules          # ET Open, pulled by suricata-update
+  # ET Open. Uncomment after `suricata-update` has written the file — listing it
+  # before it exists only produces a warning on every start.
+  # - suricata.rules
 
 classification-file: /etc/suricata/classification.config
 reference-config-file: /etc/suricata/reference.config

@@ -25,7 +25,17 @@ Suricata's `modbus`, `dnp3` and `enip` parsers are enabled in `suricata.yaml`;
 they are off in the stock configuration, which is why most deployments watching
 an OT segment are only seeing TCP.
 
-## What it fired on
+## Verification
+
+From `make demo`, against the live rule set:
+
+```
+9000020  10.20.50.12:40005 -> 10.20.40.10:80    BAS controller talked to a non-supervisory host
+9000021  203.0.113.9:40006 -> 10.20.50.12:502   inbound to OT control port from outside
+9000022  10.20.20.31:40007 -> 10.20.50.12:3389  remote administration into OT from an unapproved source
+```
+
+## Seen on the live span
 
 | Date | Source | Destination | Verdict |
 | --- | --- | --- | --- |

@@ -1,4 +1,6 @@
 .env
 logs/
+# demo.pcap is generated and small enough to keep — it is the rule-set fixture
 pcap/*.pcap
+!pcap/demo.pcap
 pcap/*.pcapng

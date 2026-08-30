@@ -26,7 +26,7 @@ alert tcp $HOME_NET any -> $EXTERNAL_NET ![80,443,53] ( \
 # queries to one zone matters more than any single query.
 alert dns $HOME_NET any -> any any ( \
     msg:"EXFIL high-volume DNS query rate from a single host"; \
-    dns.query; \
+    dns.query; content:"."; \
     threshold:type threshold, track by_src, count 200, seconds 60; \
     classtype:policy-violation; sid:9000120; rev:2; )
 

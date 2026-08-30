@@ -6,7 +6,7 @@ export
 SPAN_IFACE ?= enp3s0
 PCAP ?=
 
-.PHONY: up down replay alerts flows notices rules-test tune
+.PHONY: up down demo replay alerts flows notices rules-test tune
 
 up:                     ## start suricata, zeek and the flow pipeline on the span
 	docker compose up -d
@@ -14,6 +14,17 @@ up:                     ## start suricata, zeek and the flow pipeline on the spa
 
 down:
 	docker compose down
+
+demo:                   ## generate a capture that exercises every rule, then replay it
+	@python3 tools/gen_demo_pcap.py pcap/demo.pcap
+	@mkdir -p logs/suricata
+	@docker run --rm \
+		-v $(PWD)/suricata/suricata.yaml:/etc/suricata/suricata.yaml:ro \
+		-v $(PWD)/suricata/rules:/etc/suricata/rules:ro \
+		-v $(PWD)/logs/suricata:/var/log/suricata \
+		-v $(PWD)/pcap:/pcap:ro jasonish/suricata:7.0 \
+		-c /etc/suricata/suricata.yaml -l /var/log/suricata -r /pcap/demo.pcap >/dev/null 2>&1
+	@$(MAKE) --no-print-directory alerts
 
 replay:                 ## run the full stack offline against a capture
 ifeq ($(PCAP),)
@@ -26,8 +37,10 @@ endif
 		zeek -C -r /w/$(PCAP) /w/zeek/site/local.zeek
 
 rules-test:             ## syntax-check the local rules without running live
-	docker run --rm -v $(PWD):/w jasonish/suricata:7.0 \
-		-c /w/suricata/suricata.yaml -T -v
+	docker run --rm \
+		-v $(PWD)/suricata/suricata.yaml:/etc/suricata/suricata.yaml:ro \
+		-v $(PWD)/suricata/rules:/etc/suricata/rules:ro jasonish/suricata:7.0 \
+		-c /etc/suricata/suricata.yaml -T -v
 
 alerts:                 ## detections, newest last, one line each
 	@jq -r 'select(.event_type=="alert") | \
