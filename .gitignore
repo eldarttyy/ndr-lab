@@ -1,0 +1,4 @@
+.env
+logs/
+pcap/*.pcap
+pcap/*.pcapng

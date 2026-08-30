@@ -1,0 +1,61 @@
+# Policy-derived segmentation detections.
+#
+# Each rule below is the observable counterpart of a rule in
+# ../FirewallPolicyAsCode/policy/rules/. The firewall drops the traffic; these
+# say so out loud. A drop that nobody is alerted on is a control you cannot
+# prove is working, and the interesting case is not the drop itself — it is a
+# drop that starts happening when it never used to.
+#
+# sid range 9000000-9000099 is local.
+
+# --- camera segment ---------------------------------------------------------
+# fwpolicy: camera-to-vms-media is the ONLY permitted origination. Anything else
+# sourced from the camera VLAN is by construction out of policy.
+alert ip $CAMERA_NET any -> !$VMS_HOST any ( \
+    msg:"SEG camera VLAN originated traffic to a non-VMS destination"; \
+    flow:to_server; threshold:type limit, track by_src, count 1, seconds 300; \
+    classtype:policy-violation; sid:9000001; rev:2; \
+    metadata:policy fwpolicy, rule camera-block-lateral; )
+
+# Cameras have no business reaching the internet. A camera phoning home to a
+# vendor cloud shows up here as a recurring hit rather than as nothing at all.
+alert ip $CAMERA_NET any -> $EXTERNAL_NET any ( \
+    msg:"SEG camera VLAN attempted egress to the internet"; \
+    classtype:policy-violation; sid:9000002; rev:2; \
+    metadata:policy fwpolicy, rule camera-block-egress; )
+
+# Inbound to the camera segment from anything but the VMS: the precondition for
+# a camera being recruited into a botnet.
+alert ip !$VMS_HOST any -> $CAMERA_NET any ( \
+    msg:"SEG non-VMS host originated toward the camera segment"; \
+    flow:to_server; classtype:attempted-admin; sid:9000003; rev:2; \
+    metadata:policy fwpolicy, rule vms-to-camera-onboarding; )
+
+# --- residential segment ----------------------------------------------------
+# Open egress is the intended service here (fwpolicy waiver CR-0002); the
+# compensating control is inbound isolation. So the detection is lateral, not
+# egress: a residential host reaching an internal segment it can never need.
+alert ip $RESIDENTIAL_NET any -> [$ADMIN_NET,$CORE_NET] any ( \
+    msg:"SEG residential host attempted lateral movement to a trusted segment"; \
+    flow:to_server; classtype:attempted-recon; sid:9000010; rev:2; \
+    metadata:policy fwpolicy, rule residential-block-lateral; )
+
+# --- OT / building automation ----------------------------------------------
+# BAS controllers speak to one supervisory host, on schedule, forever. The
+# population is small, static and old, which makes it the easiest segment on the
+# network to baseline and the most damaging to lose.
+alert ip $OT_NET any -> !$OT_SUPERVISOR any ( \
+    msg:"SEG building automation controller talked to a non-supervisory host"; \
+    flow:to_server; classtype:policy-violation; sid:9000020; rev:2; \
+    metadata:segment ot; )
+
+alert tcp $EXTERNAL_NET any -> $OT_NET [502,4911,47808,20000] ( \
+    msg:"SEG inbound to OT control port from outside"; \
+    flow:to_server; classtype:attempted-admin; sid:9000021; rev:2; \
+    metadata:segment ot, note "Modbus/BACnet/DNP3 ports: never reachable externally"; )
+
+# Administrative protocols crossing INTO the OT segment. Legitimate engineering
+# access comes from the named jump host and nowhere else.
+alert tcp ![$OT_JUMP,$OT_SUPERVISOR] any -> $OT_NET [22,23,3389,5900] ( \
+    msg:"SEG remote administration into OT segment from an unapproved source"; \
+    flow:to_server; classtype:attempted-admin; sid:9000022; rev:2; )

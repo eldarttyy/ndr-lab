@@ -1,0 +1,38 @@
+# Volumetric and beaconing detections.
+#
+# These do not know what the traffic is. They know its shape, which is what
+# survives encryption: how much, how often, how regularly, and to somewhere the
+# host has never been.
+#
+# sid range 9000100-9000199.
+
+# Sustained outbound volume from a segment that should only ever pull.
+alert ip $CORE_NET any -> $EXTERNAL_NET any ( \
+    msg:"EXFIL sustained outbound volume from core services segment"; \
+    flow:to_server,established; \
+    threshold:type both, track by_src, count 500, seconds 60; \
+    classtype:policy-violation; sid:9000101; rev:2; )
+
+# Long-lived low-rate session — the shape of a C2 channel that is deliberately
+# staying under a volumetric threshold. Tuned against backup and update traffic;
+# see detections/0003-beaconing.md for what was excluded and why.
+alert tcp $HOME_NET any -> $EXTERNAL_NET ![80,443,53] ( \
+    msg:"BEACON long-lived session to an uncommon port"; \
+    flow:established,to_server; \
+    threshold:type limit, track by_src, count 1, seconds 3600; \
+    classtype:trojan-activity; sid:9000110; rev:2; )
+
+# DNS is the exfiltration path everyone forgets to segment. Volume of unique
+# queries to one zone matters more than any single query.
+alert dns $HOME_NET any -> any any ( \
+    msg:"EXFIL high-volume DNS query rate from a single host"; \
+    dns.query; \
+    threshold:type threshold, track by_src, count 200, seconds 60; \
+    classtype:policy-violation; sid:9000120; rev:2; )
+
+# Plaintext credentials on a network where nothing should be using them.
+alert tcp $HOME_NET any -> any [21,23,110,143] ( \
+    msg:"HYGIENE cleartext protocol in use"; \
+    flow:to_server,established; \
+    threshold:type limit, track by_src, count 1, seconds 3600; \
+    classtype:policy-violation; sid:9000130; rev:2; )

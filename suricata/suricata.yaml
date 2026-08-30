@@ -1,0 +1,91 @@
+%YAML 1.1
+---
+# Suricata 7 — lab configuration.
+#
+# The address groups below are the whole reason the policy-derived rules work:
+# a detection can only say "the camera VLAN talked to something that is not the
+# VMS" if Suricata knows which addresses are which. These are kept in sync with
+# ../FirewallPolicyAsCode/policy/objects.yaml by hand; drift between them is the
+# most likely way a rule here quietly stops meaning what it says.
+
+vars:
+  address-groups:
+    HOME_NET: "[10.20.0.0/16]"
+    EXTERNAL_NET: "!$HOME_NET"
+
+    CAMERA_NET: "[10.20.10.0/24]"
+    RESIDENTIAL_NET: "[10.20.20.0/22]"
+    ADMIN_NET: "[10.20.30.0/24]"
+    CORE_NET: "[10.20.40.0/24]"
+    OT_NET: "[10.20.50.0/24]"
+
+    VMS_HOST: "[10.20.40.10]"
+    OT_SUPERVISOR: "[10.20.50.5]"
+    OT_JUMP: "[10.20.30.9]"
+
+  port-groups:
+    HTTP_PORTS: "80"
+    SHELLCODE_PORTS: "!80"
+
+default-log-dir: /var/log/suricata/
+
+# EVE JSON is the only output that matters here: one line per event, parseable,
+# and it carries flow records as well as alerts. `flow` and `netflow` events are
+# what make this an NDR rather than only an IDS.
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      pcap-file: false
+      community-id: yes          # correlate Suricata and Zeek on the same flow
+      types:
+        - alert:
+            metadata: yes
+            tagged-packets: yes
+        - anomaly
+        - http
+        - dns
+        - tls: { extended: yes }
+        - flow
+        - netflow
+        - ssh
+        - stats: { threads: no }
+
+  - stats:
+      enabled: yes
+      interval: 30
+
+af-packet:
+  - interface: default
+    cluster-type: cluster_flow
+    defrag: yes
+    use-mmap: yes
+    tpacket-v3: yes
+
+app-layer:
+  protocols:
+    tls: { enabled: yes }
+    http: { enabled: yes }
+    dns: { tcp: { enabled: yes }, udp: { enabled: yes } }
+    ssh: { enabled: yes }
+    # Building automation and industrial protocols. Off in the stock config;
+    # on here because the OT segment is the point.
+    modbus: { enabled: yes, detection-ports: { dp: 502 } }
+    dnp3: { enabled: yes, detection-ports: { dp: 20000 } }
+    enip: { enabled: yes, detection-ports: { dp: 44818 } }
+
+default-rule-path: /etc/suricata/rules
+rule-files:
+  - segmentation.rules      # policy-derived, local
+  - exfil.rules             # volumetric/beaconing, local
+  - suricata.rules          # ET Open, pulled by suricata-update
+
+classification-file: /etc/suricata/classification.config
+reference-config-file: /etc/suricata/reference.config
+
+logging:
+  default-log-level: notice
+  outputs:
+    - console: { enabled: yes }
+    - file: { enabled: yes, level: info, filename: suricata.log }
