@@ -4,24 +4,44 @@
 #
 # The address groups below are the whole reason the policy-derived rules work:
 # a detection can only say "the camera VLAN talked to something that is not the
-# VMS" if Suricata knows which addresses are which. These are kept in sync with
-# ../FirewallPolicyAsCode/policy/objects.yaml by hand; drift between them is the
-# most likely way a rule here quietly stops meaning what it says.
+# VMS" if Suricata knows which addresses are which. The generated block is
+# written by `make policy` from ../FirewallPolicyAsCode; the hand-kept block
+# below it covers what the policy does not yet declare. Drift between the two
+# repos now shows up as a diff in this file instead of as a rule that quietly
+# stops meaning what it says.
 
 vars:
   address-groups:
-    HOME_NET: "[10.20.0.0/16]"
-    EXTERNAL_NET: "!$HOME_NET"
-
-    CAMERA_NET: "[10.20.10.0/24]"
-    RESIDENTIAL_NET: "[10.20.20.0/22]"
-    ADMIN_NET: "[10.20.30.0/24]"
-    CORE_NET: "[10.20.40.0/24]"
+    # --- generated: `fwpolicy detections --format suricata-vars` (make policy) ---
+    ZONE_CAMERA: "[10.20.10.0/24]"
+    ZONE_RESIDENTIAL: "[10.20.20.0/22]"
+    ZONE_ADMINISTRATIVE: "[10.20.30.0/24]"
+    ZONE_CORE: "[10.20.40.0/24]"
+    ADDR_NET_CAMERA: "[10.20.10.0/24]"
+    ADDR_NET_RESIDENTIAL: "[10.20.20.0/22]"
+    ADDR_NET_ADMIN: "[10.20.30.0/24]"
+    ADDR_NET_CORE: "[10.20.40.0/24]"
+    ADDR_HOST_VMS: "[10.20.40.10/32]"
+    ADDR_HOST_VIDEO_STORAGE: "[10.20.40.11/32]"
+    ADDR_HOST_FILESERVER: "[10.20.40.20/32]"
+    ADDR_HOST_DNS: "[10.20.40.53/32]"
+    ADDR_HOST_NTP: "[10.20.40.123/32]"
+    ADDR_GRP_CORE_SERVICES: "[10.20.40.123/32,10.20.40.53/32]"
+    ADDR_GRP_INTERNAL: "[10.20.10.0/24,10.20.20.0/22,10.20.30.0/24,10.20.40.0/24]"
+    # --- hand-kept: the legacy names segmentation.rules uses, and the OT segment,
+    # which fwpolicy does not govern (detections/0004-policy-compiled.md) ---
+    CAMERA_NET: "$ZONE_CAMERA"
+    RESIDENTIAL_NET: "$ZONE_RESIDENTIAL"
+    ADMIN_NET: "$ZONE_ADMINISTRATIVE"
+    CORE_NET: "$ZONE_CORE"
+    VMS_HOST: "$ADDR_HOST_VMS"
     OT_NET: "[10.20.50.0/24]"
-
-    VMS_HOST: "[10.20.40.10]"
     OT_SUPERVISOR: "[10.20.50.5]"
     OT_JUMP: "[10.20.30.9]"
+    # HOME_NET is hand-kept so the OT segment counts as inside. fwpolicy's own
+    # HOME_NET omits it, because the policy has no OT zone; see 0004.
+    HOME_NET: "[$ZONE_CAMERA,$ZONE_RESIDENTIAL,$ZONE_ADMINISTRATIVE,$ZONE_CORE,$OT_NET]"
+    EXTERNAL_NET: "!$HOME_NET"
 
   port-groups:
     HTTP_PORTS: "80"
@@ -82,7 +102,8 @@ app-layer:
 
 default-rule-path: /etc/suricata/rules
 rule-files:
-  - segmentation.rules      # policy-derived, local
+  - fwpolicy.rules          # compiled from ../FirewallPolicyAsCode by `make policy`
+  - segmentation.rules      # hand-written: OT segment + legacy sids, local
   - exfil.rules             # volumetric/beaconing, local
   # ET Open. Uncomment after `suricata-update` has written the file — listing it
   # before it exists only produces a warning on every start.

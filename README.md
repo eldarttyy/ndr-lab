@@ -19,12 +19,22 @@ by construction, either a policy failure or an intrusion. That is a detection yo
 can only write if you know the policy — and it is close to false-positive-free,
 which is the whole difficulty with NDR.
 
+As of `detections/0004` that derivation is no longer done by hand. `make policy`
+compiles the fwpolicy rule base into `suricata/rules/fwpolicy.rules` and
+`zeek/site/fwpolicy.zeek`; the Zeek half evaluates the *entire* policy per
+connection, so it can say which allow rule a flow matched or that it fell
+through to the default deny. `make conform` scores a `conn.log` against the
+policy and reports which allow rules nothing has used. The first compile found
+a segment the sensors watched that the policy did not govern — see 0004.
+
 ```
 suricata/                Suricata 7 — IDS/IPS, EVE JSON output
-  suricata.yaml          zone address groups mirroring the firewall's zones
-  rules/segmentation.rules   policy-derived detections
+  suricata.yaml          zone address groups: generated block + hand-kept OT block
+  rules/fwpolicy.rules       GENERATED from ../FirewallPolicyAsCode by `make policy`
+  rules/segmentation.rules   hand-written: OT segment, legacy sids
   rules/exfil.rules          volumetric and beaconing detections
 zeek/site/local.zeek     Zeek 6 — protocol logging, conn/dns/ssl/notice
+zeek/site/fwpolicy.zeek  GENERATED — the whole policy as a first-match evaluator
 flow/                    softflowd -> nfcapd; NetFlow v9 / IPFIX capture
 detections/              one markdown write-up per detection: trigger, evidence, tuning
 ```
@@ -32,12 +42,17 @@ detections/              one markdown write-up per detection: trigger, evidence,
 ## Run it
 
 ```bash
+make policy                   # recompile detections from ../FirewallPolicyAsCode
 make up                       # suricata + zeek + flow collector on $SPAN_IFACE
-make replay PCAP=pcap/x.pcap  # or offline against a capture
+make replay PCAP=pcap/x.pcap  # or offline against a capture; ends with `make conform`
 make alerts                   # tail EVE alerts, human-readable
+make notices                  # zeek notices, including FwPolicy::Violation
+make conform                  # score logs/zeek/conn.log against the policy
 make flows                    # top talkers by segment, from the flow records
 make down
 ```
+
+`make policy` needs `fwpolicy` on PATH (`pip install -e ../FirewallPolicyAsCode`).
 
 `SPAN_IFACE` defaults to the mirror interface; set it in `.env`.
 

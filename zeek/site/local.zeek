@@ -17,6 +17,9 @@
 @load policy/protocols/ssl/log-hostcerts-only
 @load policy/frameworks/notice/community-id
 
+# The whole firewall policy as a first-match evaluator, compiled by `make policy`.
+@load ./fwpolicy.zeek
+
 redef Site::local_nets = {
     10.20.0.0/16,
 };
